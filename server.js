@@ -25,7 +25,10 @@ const userSchema = new mongoose.Schema({
   solved: { type: Object, default: {} },
   score: { type: Number, default: 0 },
   locked: { type: Boolean, default: false },
-  disqualified: { type: String, default: null }
+  disqualified: { type: String, default: null },
+  cheatCount: { type: Number, default: 0 },
+  cheatFlag: { type: Object, default: null },
+  lastActive: { type: Date, default: null }
 });
 const User = mongoose.model("User", userSchema);
 
@@ -78,11 +81,14 @@ app.post("/login", async (req, res) => {
 
 // ── SAVE PROGRESS ROUTE ──
 app.post("/save-progress", async (req, res) => {
-  const { username, assignedQuestions, solved, score, disqualified, locked } = req.body;
+  const { username, assignedQuestions, solved, score, disqualified, locked, cheatCount, cheatFlag, lastActive } = req.body;
   try {
     const update = { assignedQuestions, solved, score };
     if (disqualified !== undefined) update.disqualified = disqualified;
     if (locked !== undefined) update.locked = locked;
+    if (cheatCount !== undefined) update.cheatCount = cheatCount;
+    if (cheatFlag !== undefined) update.cheatFlag = cheatFlag;
+    if (lastActive !== undefined) update.lastActive = lastActive;
     await User.findOneAndUpdate(
       { username },
       update,
@@ -155,10 +161,45 @@ app.post("/comp-state", async (req, res) => {
 app.get("/all-users", async (req, res) => {
   try {
     const users = await User.find({ role: "competitor" })
-      .select("username score solved assignedQuestions disqualified locked lastActive -_id");
+      .select("username score solved assignedQuestions disqualified locked lastActive cheatCount cheatFlag -_id");
     res.json({ success: true, users });
   } catch (err) {
     res.json({ success: false, error: err.message });
+  }
+});
+
+// ── LIVE FEED MODEL ──
+const liveFeedSchema = new mongoose.Schema({
+  msg: String,
+  type: String,
+  time: { type: Date, default: Date.now }
+});
+const LiveFeed = mongoose.model("LiveFeed", liveFeedSchema);
+
+// ── ADD LIVE FEED ENTRY ──
+app.post("/live-feed", async (req, res) => {
+  const { msg, type } = req.body;
+  try {
+    await LiveFeed.create({ msg, type });
+    // Keep only last 100 entries
+    const count = await LiveFeed.countDocuments();
+    if (count > 100) {
+      const oldest = await LiveFeed.find().sort({ time: 1 }).limit(count - 100);
+      await LiveFeed.deleteMany({ _id: { $in: oldest.map(e => e._id) } });
+    }
+    res.json({ success: true });
+  } catch (err) {
+    res.json({ success: false });
+  }
+});
+
+// ── GET LIVE FEED ──
+app.get("/live-feed", async (req, res) => {
+  try {
+    const entries = await LiveFeed.find().sort({ time: -1 }).limit(50);
+    res.json(entries);
+  } catch (err) {
+    res.json([]);
   }
 });
 
