@@ -78,11 +78,14 @@ app.post("/login", async (req, res) => {
 
 // ── SAVE PROGRESS ROUTE ──
 app.post("/save-progress", async (req, res) => {
-  const { username, assignedQuestions, solved, score } = req.body;
+  const { username, assignedQuestions, solved, score, disqualified, locked } = req.body;
   try {
+    const update = { assignedQuestions, solved, score };
+    if (disqualified !== undefined) update.disqualified = disqualified;
+    if (locked !== undefined) update.locked = locked;
     await User.findOneAndUpdate(
       { username },
-      { assignedQuestions, solved, score },
+      update,
       { returnDocument: 'after' }
     );
     res.json({ success: true });
