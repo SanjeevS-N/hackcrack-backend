@@ -203,6 +203,43 @@ app.get("/live-feed", async (req, res) => {
   }
 });
 
+// ── HEARTBEAT ROUTE (competitor sends ping every 30s) ──
+app.post("/heartbeat", async (req, res) => {
+  const { username } = req.body;
+  try {
+    await User.findOneAndUpdate(
+      { username },
+      { lastActive: new Date() }
+    );
+    res.json({ success: true });
+  } catch (err) {
+    res.json({ success: false });
+  }
+});
+
+// ── ACTIVE SESSIONS (prevent double login) ──
+const activeSessions = new Map(); // username -> timestamp
+
+app.post("/session/start", (req, res) => {
+  const { username } = req.body;
+  activeSessions.set(username, Date.now());
+  res.json({ success: true });
+});
+
+app.post("/session/end", (req, res) => {
+  const { username } = req.body;
+  activeSessions.delete(username);
+  res.json({ success: true });
+});
+
+app.get("/session/check", (req, res) => {
+  const { username } = req.query;
+  const lastSeen = activeSessions.get(username);
+  // Consider session active if pinged within last 60 seconds
+  const isActive = lastSeen && (Date.now() - lastSeen) < 60000;
+  res.json({ active: !!isActive });
+});
+
 // ── START SERVER ──
 const PORT = process.env.PORT || 3000;
 app.listen(PORT, () => {
