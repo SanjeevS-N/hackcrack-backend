@@ -148,6 +148,17 @@ app.post("/comp-state", async (req, res) => {
   }
 });
 
+// ── GET ALL USERS (for admin dashboard) ──
+app.get("/all-users", async (req, res) => {
+  try {
+    const users = await User.find({ role: "competitor" })
+      .select("username score solved assignedQuestions disqualified locked lastActive -_id");
+    res.json({ success: true, users });
+  } catch (err) {
+    res.json({ success: false, error: err.message });
+  }
+});
+
 // ── START SERVER ──
 const PORT = process.env.PORT || 3000;
 app.listen(PORT, () => {
