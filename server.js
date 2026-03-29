@@ -23,9 +23,19 @@ const userSchema = new mongoose.Schema({
   role: String,
   assignedQuestions: { type: Object, default: {} },
   solved: { type: Object, default: {} },
-  score: { type: Number, default: 0 }
+  score: { type: Number, default: 0 },
+  locked: { type: Boolean, default: false },
+  disqualified: { type: String, default: null }
 });
 const User = mongoose.model("User", userSchema);
+
+// ── COMPETITION STATE MODEL ──
+const compStateSchema = new mongoose.Schema({
+  key: { type: String, default: 'state' },
+  started: { type: Boolean, default: false },
+  ended: { type: Boolean, default: false }
+});
+const CompState = mongoose.model("CompState", compStateSchema);
 
 // ── TEST ROUTE ──
 app.get("/", (req, res) => {
@@ -39,11 +49,16 @@ app.get("/add-users", async (req, res) => {
     const users = [];
     for (let i = 1; i <= 50; i++) {
       const num = String(i).padStart(2, "0");
-      users.push({ username: `user${num}`, password: `pass${num}`, role: "competitor", assignedQuestions: {}, solved: {}, score: 0 });
+      users.push({ username: `user${num}`, password: `pass${num}`, role: "competitor", assignedQuestions: {}, solved: {}, score: 0, locked: false, disqualified: null });
     }
     users.push({ username: "admin", password: "admin123", role: "admin", assignedQuestions: {}, solved: {}, score: 0 });
     await User.insertMany(users);
-    res.json({ success: true, message: "51 users inserted into MongoDB!" });
+
+    // Reset competition state
+    await CompState.deleteMany();
+    await CompState.create({ key: 'state', started: false, ended: false });
+
+    res.json({ success: true, message: "51 users inserted and competition reset!" });
   } catch (err) {
     res.json({ success: false, error: err.message });
   }
@@ -104,6 +119,32 @@ app.get("/leaderboard", async (req, res) => {
     res.json(users);
   } catch (err) {
     res.json([]);
+  }
+});
+
+// ── GET COMPETITION STATE ──
+app.get("/comp-state", async (req, res) => {
+  try {
+    let state = await CompState.findOne({ key: 'state' });
+    if (!state) state = await CompState.create({ key: 'state', started: false, ended: false });
+    res.json({ started: state.started, ended: state.ended });
+  } catch (err) {
+    res.json({ started: false, ended: false });
+  }
+});
+
+// ── SET COMPETITION STATE (admin only) ──
+app.post("/comp-state", async (req, res) => {
+  const { started, ended } = req.body;
+  try {
+    await CompState.findOneAndUpdate(
+      { key: 'state' },
+      { started, ended },
+      { upsert: true, returnDocument: 'after' }
+    );
+    res.json({ success: true });
+  } catch (err) {
+    res.json({ success: false, error: err.message });
   }
 });
 
