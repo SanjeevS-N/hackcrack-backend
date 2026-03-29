@@ -235,8 +235,8 @@ app.post("/session/end", (req, res) => {
 app.get("/session/check", (req, res) => {
   const { username } = req.query;
   const lastSeen = activeSessions.get(username);
-  // Consider session active if pinged within last 60 seconds
-  const isActive = lastSeen && (Date.now() - lastSeen) < 60000;
+  // Consider session active if pinged within last 15 seconds
+  const isActive = lastSeen && (Date.now() - lastSeen) < 15000;
   res.json({ active: !!isActive });
 });
 
