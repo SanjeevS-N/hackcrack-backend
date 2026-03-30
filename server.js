@@ -21,7 +21,9 @@ const wss = new WebSocket.Server({ server });
 
 app.use(cors());
 app.use(express.json());
-app.use(express.static(path.join(__dirname, 'public')));
+const ROOT = path.resolve(process.cwd());
+const PUBLIC_DIR = path.join(ROOT, 'public');
+app.use(express.static(PUBLIC_DIR));
 
 const PORT = process.env.PORT || 3000;
 const MONGO_URI = process.env.MONGO_URL ||
@@ -493,7 +495,7 @@ app.use('/api', (req, res) => {
 // ─────────────────────────────────────────
 
 app.use((req, res) => {
-  res.sendFile(path.join(__dirname, 'public', 'index.html'));
+  res.sendFile(path.join(PUBLIC_DIR, 'index.html'));
 });
 
 // ─────────────────────────────────────────
