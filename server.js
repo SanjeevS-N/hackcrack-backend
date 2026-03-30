@@ -34,7 +34,9 @@ const userSchema = new mongoose.Schema({
   cheatFlag: { type: Object, default: null },
   sparedOnce: { type: Boolean, default: false },
   lastActive: { type: Date, default: null },
-  personalDetails: { type: Object, default: null }
+  personalDetails: { type: Object, default: null },
+  wrongAnswers: { type: Number, default: 0 },
+  loginTime: { type: Date, default: null }
 });
 const User = mongoose.model("User", userSchema);
 
@@ -131,7 +133,8 @@ app.get("/add-users", async (req, res) => {
         assignedQuestions: {}, solved: {}, score: 0,
         locked: false, disqualified: null,
         cheatCount: 0, cheatFlag: null, sparedOnce: false,
-        lastActive: null, personalDetails: null
+        lastActive: null, personalDetails: null,
+        wrongAnswers: 0, loginTime: null
       });
     }
     users.push({ username: "admin", password: "adminhash@2006", role: "admin" });
@@ -179,7 +182,10 @@ app.post("/api/login", async (req, res) => {
       return res.status(403).json({ success: false, error: 'You have been permanently disqualified.' });
 
     const now = new Date();
-    await User.findOneAndUpdate({ username }, { lastActive: now });
+    // Only set loginTime if not already set (preserve original for timer resume)
+    const updateFields = { lastActive: now };
+    if (!user.loginTime) updateFields.loginTime = now;
+    await User.findOneAndUpdate({ username }, updateFields);
     activeSessions.set(username, Date.now());
 
     await logActivity(`🔐 ${username} logged in`, 'ok');
@@ -193,7 +199,9 @@ app.post("/api/login", async (req, res) => {
       assignedQuestions: user.assignedQuestions,
       disqualified: user.disqualified,
       personalDetails: user.personalDetails,
-      sparedOnce: user.sparedOnce
+      sparedOnce: user.sparedOnce,
+      wrongAnswers: user.wrongAnswers || 0,
+      loginTime: user.loginTime || null
     }});
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
@@ -202,7 +210,7 @@ app.post("/api/login", async (req, res) => {
 
 // ── SAVE PROGRESS ROUTE ──
 app.post("/save-progress", async (req, res) => {
-  const { username, assignedQuestions, solved, score, disqualified, locked, cheatCount, cheatFlag, lastActive, sparedOnce } = req.body;
+  const { username, assignedQuestions, solved, score, disqualified, locked, cheatCount, cheatFlag, lastActive, sparedOnce, wrongAnswers } = req.body;
   try {
     const update = { assignedQuestions, solved, score };
     if (disqualified !== undefined) update.disqualified = disqualified;
@@ -211,6 +219,7 @@ app.post("/save-progress", async (req, res) => {
     if (cheatFlag !== undefined) update.cheatFlag = cheatFlag;
     if (lastActive !== undefined) update.lastActive = lastActive;
     if (sparedOnce !== undefined) update.sparedOnce = sparedOnce;
+    if (wrongAnswers !== undefined) update.wrongAnswers = wrongAnswers;
     await User.findOneAndUpdate({ username }, update, { returnDocument: 'after' });
     broadcast('leaderboard', await getLeaderboard());
     res.json({ success: true });
@@ -230,7 +239,9 @@ app.get("/get-progress", async (req, res) => {
         assignedQuestions: user.assignedQuestions || {},
         solved: user.solved || {},
         score: user.score || 0,
-        sparedOnce: user.sparedOnce || false
+        sparedOnce: user.sparedOnce || false,
+        wrongAnswers: user.wrongAnswers || 0,
+        loginTime: user.loginTime || null
       });
     }
     res.json({ success: false });
@@ -483,7 +494,8 @@ app.post("/api/admin/reset-user", async (req, res) => {
     await User.findOneAndUpdate({ username }, {
       score: 0, disqualified: null, cheatCount: 0,
       cheatFlag: null, locked: false, sparedOnce: false,
-      lastActive: null, assignedQuestions: {}, solved: {}
+      lastActive: null, assignedQuestions: {}, solved: {},
+      wrongAnswers: 0, loginTime: null
     });
     await Submission.deleteMany({ username });
     await logActivity(`↺ Admin reset user ${username}`, 'warn');
