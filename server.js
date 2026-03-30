@@ -489,6 +489,14 @@ app.use('/api', (req, res) => {
 });
 
 // ─────────────────────────────────────────
+// CATCH-ALL — serve index.html for all non-API routes
+// ─────────────────────────────────────────
+
+app.get('*', (req, res) => {
+  res.sendFile(path.join(__dirname, 'public', 'index.html'));
+});
+
+// ─────────────────────────────────────────
 // START SERVER
 // ─────────────────────────────────────────
 
